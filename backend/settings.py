@@ -62,6 +62,28 @@ TAVILY_NEWS_DOMAINS = [
 BACKTEST_RESULT_RETAIN_DAYS = int(_env("BACKTEST_RESULT_RETAIN_DAYS", "90"))  # 回测结果保留天数
 SUMMARY_PUSH_HOURS = []         # telegram每日摘要推送时间（24h），如 [8, 18] 表示早8晚6各推一次
 
+# ══════════════════ 数据源选择 ══════════════════
+# QFO_DATA_SOURCE: auto（默认，本地 K 线目录存在则走 mytdx 链路）/ mytdx / tushare
+# mytdx 链路 = 本地前复权日线 CSV 全量导入 + mytdx 补齐新交易日（无需 Tushare Token）
+DATA_SOURCE_MODE: str = _env("QFO_DATA_SOURCE", "auto")
+KLINE_DIR: str = os.path.expanduser(_env("QFO_KLINE_DIR", "~/.hermes/data/kline"))
+MYTDX_HOSTS: str = _env("MYTDX_HOSTS", "")          # 逗号分隔，留空=按延迟排名自动选
+LOCAL_WRITE_BATCH: int = int(_env("LOCAL_WRITE_BATCH", "20000"))
+
+
+def resolve_data_source() -> str:
+    """解析生效的数据源：auto → 本地 K 线目录存在则 mytdx，否则 tushare。"""
+    mode = (DATA_SOURCE_MODE or "auto").strip().lower()
+    if mode in ("mytdx", "local", "tushare"):
+        return mode
+    return "mytdx" if os.path.isdir(KLINE_DIR) else "tushare"
+
+
+def is_local_source() -> bool:
+    """是否走 mytdx / 本地 K 线链路（跳过全部 Tushare 步骤）。"""
+    return resolve_data_source() in ("mytdx", "local")
+
+
 # ══════════════════ 运行时配置 ══════════════════
 
 # ── 线程并发 ──

@@ -35,6 +35,11 @@ class DataSyncService:
     """
 
     def __init__(self):
+        from settings import resolve_data_source
+
+        self.data_source = resolve_data_source()   # 'mytdx' | 'local' | 'tushare'
+        self._local_sync = None                    # 懒加载（仅本地链路需要）
+
         self._ts = TushareSource()
         self._pool_resolver = StockPoolResolver(self._ts)
         self._inc_checker = IncrementalChecker()
@@ -43,6 +48,202 @@ class DataSyncService:
         self._fin_w = FinancialWriter()
         self._sent_w = SentimentWriter()
         self._scheduler = SyncScheduler(self._ts, self._bar_w, self._factor_w)
+        log.info("data_sync_service_init", data_source=self.data_source)
+
+    # ================================================================
+    #  本地链路（mytdx + 本地 K 线）分派
+    # ================================================================
+
+    @property
+    def use_local_source(self) -> bool:
+        return self.data_source in ("mytdx", "local")
+
+    def local_sync(self):
+        """懒加载本地同步服务（避免 Tushare 用户多付一次 import/连接成本）。"""
+        if self._local_sync is None:
+            from jobs.sync_local import LocalSyncService
+            self._local_sync = LocalSyncService()
+        return self._local_sync
+
+    # ---------- 本地链路：股票池解析 ----------
+
+    def _local_code_filter(self, mode: str,
+                           custom_codes: Optional[List[str]] = None) -> Optional[set]:
+        """股票池 → 6 位纯码集合；None = 不限制（全市场，直接整表导入）。
+
+        宽基指数模式（hs300/zz500/zz1000）依赖 ``index_weight`` 成分表；
+        本地无数据时降级为全市场并在日志/进度中注明（不静默改变语义）。
+        """
+        if mode == "pool" and custom_codes:
+            return {str(c).split(".")[0][-6:] for c in custom_codes}
+
+        if mode in ("hs300", "zz500", "zz1000"):
+            index_map = {"hs300": ("399300.SZ", "沪深300"),
+                         "zz500": ("000905.SH", "中证500"),
+                         "zz1000": ("000852.SH", "中证1000")}
+            index_code, name = index_map[mode]
+            try:
+                from sqlalchemy import text as _t
+                with db_session() as db:
+                    rows = db.execute(_t(
+                        "SELECT DISTINCT con_code FROM index_weight "
+                        "WHERE index_code = :ic AND trade_date = ("
+                        "  SELECT MAX(trade_date) FROM index_weight WHERE index_code = :ic)"
+                    ), {"ic": index_code}).fetchall()
+                codes = {str(r[0]).split(".")[0][-6:] for r in rows if r[0]}
+                if codes:
+                    log.info("local_pool_index", mode=mode, name=name, count=len(codes))
+                    return codes
+            except Exception as exc:  # noqa: BLE001
+                log.debug("local_pool_index_failed", mode=mode, error=str(exc)[:120])
+            log.warning("local_pool_index_degraded", mode=mode,
+                        hint=f"本地无 {name} 成分表（Tushare index_weight 未同步），降级为全市场")
+        return None
+
+    # ---------- 本地链路：行情同步 ----------
+
+    def _local_sync_bars(self, start_date: str, end_date: str, mode: str,
+                         task_id: Optional[str] = None,
+                         custom_codes: Optional[List[str]] = None,
+                         force_refill: bool = False) -> dict:
+        end_date = self._resolve_end_date(end_date)
+        codes = self._local_code_filter(mode, custom_codes)
+        if task_id:
+            self._report(task_id, 0, 100,
+                         f"本地链路（mytdx+K线）：{mode} 模式，{start_date} ~ {end_date}")
+        log.info("local_sync_start", mode=mode, start=start_date, end=end_date,
+                 scoped=("全部" if codes is None else len(codes)))
+        return self.local_sync().sync_bars(
+            start_date, end_date, mode=mode, task_id=task_id,
+            custom_codes=custom_codes, force_refill=force_refill, code_filter=codes)
+
+    # ---------- 本地链路：全量同步（独立步骤表，不走 Tushare 积分门槛）----------
+
+    def _local_full_sync(self, start_date: str, end_date: str, mode: str,
+                         task_id: Optional[str] = None,
+                         custom_codes: Optional[List[str]] = None,
+                         force_refill: bool = False,
+                         scope: Optional[dict] = None) -> None:
+        from dataclasses import dataclass
+        from typing import Callable
+
+        @dataclass
+        class LocalStep:
+            name: str
+            label: str
+            weight: int
+            fn: Callable
+            skip_if: bool = False
+
+        end_date = self._resolve_end_date(end_date)
+        t_total = time.time()
+
+        def _scope_skip(key):
+            return False if scope is None else not scope.get(key, True)
+
+        steps = [
+            LocalStep("stock_basic", "股票列表", 5,
+                      lambda: self.local_sync().sync_stock_basic(task_id),
+                      skip_if=_scope_skip("stock")),
+            LocalStep("bars_factors", "行情(本地K线+mytdx)", 60,
+                      lambda: self._local_sync_bars(start_date, end_date, mode, task_id,
+                                                    custom_codes, force_refill),
+                      skip_if=_scope_skip("stock")),
+            LocalStep("factors", "每日因子(换手/量比/市值)", 8,
+                      lambda: self.local_sync().sync_factors_latest(task_id=task_id),
+                      skip_if=_scope_skip("stock")),
+            LocalStep("financials", "财务指标(gpcw)", 12,
+                      lambda: __import__("jobs.sync_financial_local", fromlist=["sync_financials"])
+                      .sync_financials(task_id=task_id),
+                      skip_if=_scope_skip("financial")),
+            LocalStep("etf_daily", "基准ETF日线", 5,
+                      lambda: self.local_sync().sync_etf_benchmark(task_id=task_id),
+                      skip_if=_scope_skip("etf")),
+            LocalStep("signals", "因子评分+每日信号", 15,
+                      lambda: self._generate_signals(),
+                      skip_if=_scope_skip("stock")),
+            LocalStep("cleanup", "清理旧数据", 5, self._cleanup_old_data),
+        ]
+
+        total_weight = sum(s.weight for s in steps if not s.skip_if) or 1
+        done_weight = 0
+        step_reports: List[str] = []
+
+        log.info("local_full_sync_start", mode=mode, start=start_date,
+                 end=end_date, source=self.data_source)
+        try:
+            for idx, step in enumerate(steps):
+                if step.skip_if:
+                    step_reports.append(f"⏭ {step.label}: 跳过")
+                    done_weight += step.weight
+                    continue
+
+                if task_id:
+                    self._report(task_id, round(done_weight / total_weight * 100), 100,
+                                 f"阶段 {idx + 1}/{len(steps)}: 正在同步{step.label}...",
+                                 extra={"steps": list(step_reports)})
+
+                t0 = time.time()
+                try:
+                    result = step.fn()
+                    duration = round(time.time() - t0, 1)
+                    info = ""
+                    if isinstance(result, dict):
+                        rows = result.get("rows") or result.get("count") or result.get("total")
+                        if rows is not None:
+                            info = f" ({int(rows):,}条)"
+                        failed = result.get("failed", 0)
+                        if failed:
+                            sample = ", ".join(str(c) for c in result.get("failed_codes", [])[:5])
+                            info += f", ⚠️{failed}只失败: {sample}"
+                    elif isinstance(result, (int, float)) and result > 0:
+                        info = f" ({int(result):,}条)"
+                    step_reports.append(f"✅ {step.label}: {duration}s{info}")
+                except Exception as step_err:  # noqa: BLE001
+                    duration = round(time.time() - t0, 1)
+                    step_reports.append(f"❌ {step.label}: {str(step_err)[:60]}")
+                    log.error("local_phase_error", phase=step.name, error=str(step_err))
+
+                done_weight += step.weight
+                if task_id:
+                    self._report(task_id, round(done_weight / total_weight * 100), 100,
+                                 f"阶段 {idx + 1}/{len(steps)}: {step.label}完成",
+                                 extra={"steps": list(step_reports)})
+
+            total_dur = round(time.time() - t_total, 1)
+            self._write_watermark("full_sync", mode, end_date, t_total, "success")
+
+            try:
+                from jobs.integrity_check import run_integrity_check
+                run_integrity_check(step_reports)
+            except Exception as _e:  # noqa: BLE001
+                log.debug("integrity_check_skipped", error=str(_e)[:80])
+
+            has_error = any(r.startswith("❌") for r in step_reports)
+            summary_msg = (
+                f"{'⚠️' if has_error else '✅'} 本地链路同步完成 (耗时 {total_dur}s)\n"
+                + " | ".join(step_reports)
+            )
+            log.info("local_full_sync_done", duration=total_dur, steps=step_reports)
+
+            if task_id:
+                from utils.task_store import task_store, TaskStatus
+                task_store.update_task(task_id, TaskStatus.COMPLETED, result={
+                    "progress": 100,
+                    "message": summary_msg,
+                    "duration_seconds": total_dur,
+                    "steps": step_reports,
+                })
+        except Exception as e:  # noqa: BLE001
+            log.error("local_full_sync_fatal", error=str(e), mode=mode)
+            self._write_watermark("full_sync", mode, end_date, t_total, "failed", str(e))
+            traceback.print_exc()
+            if task_id:
+                try:
+                    from utils.task_store import task_store, TaskStatus
+                    task_store.update_task(task_id, TaskStatus.FAILED, error=str(e))
+                except Exception:  # noqa: BLE001
+                    pass
 
     # ================================================================
     #  公共：end_date 交易日校正
@@ -66,6 +267,11 @@ class DataSyncService:
         custom_codes: Optional[List[str]] = None,
         force_refill: bool = False,     # True = 忽略水位，强制从 start_date 补历史
     ):
+        # ── 本地链路（mytdx + 本地 K 线）：跳过 Tushare 增量/批量调度 ──
+        if self.use_local_source:
+            return self._local_sync_bars(
+                start_date, end_date, mode, task_id, custom_codes, force_refill)
+
         from datetime import timedelta
 
         end_date = self._resolve_end_date(end_date)
@@ -261,6 +467,11 @@ class DataSyncService:
         每个阶段封装为 SyncStep，带 weight 用于统一计算进度。
         添加新阶段只需在列表中追加一行。
         """
+        # ── 本地链路（mytdx + 本地 K 线）：走独立步骤表，跳过 Tushare 全链路 ──
+        if self.use_local_source:
+            return self._local_full_sync(start_date, end_date, mode, task_id,
+                                         custom_codes, force_refill, scope)
+
         from dataclasses import dataclass
         from typing import Callable
 
@@ -529,7 +740,9 @@ class DataSyncService:
     # ================================================================
 
     def sync_stock_basic(self, task_id: Optional[str] = None) -> int:
-        log.info("sync_basic_start")
+        log.info("sync_basic_start", source=self.data_source)
+        if self.use_local_source:
+            return self.local_sync().sync_stock_basic(task_id)
         try:
             import data_sources.tushare_source as tushare_module
             from sqlalchemy import text as sa_text

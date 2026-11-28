@@ -2,6 +2,10 @@
 
 > **v1.0.6** 新增沪深 300、中证 500、中证 1000 历史成分回测，改进次日执行约束、财报时点筛选、复权研究与交易费用计算。继续包含 v1.0.3～v1.0.5 的数据、安装与启动改进；回测前请先核实本地历史数据覆盖。详见[发布说明](RELEASE_NOTES.md)和[更新日志](CHANGELOG.md)。
 
+> **🔧 本仓库为 mytdx 数据源 fork**：行情链路已替换为 **本地前复权日线 CSV + mytdx（TDX 协议直连）**，
+> 无需 Tushare Token 即可完成数据同步、选股、回测全流程；Tushare 链路完整保留，可一键切回。
+> 配置 `QFO_DATA_SOURCE=mytdx`，详见 **[docs/local-data-source.md](docs/local-data-source.md)**。
+
 <p align="center">
   <strong>免费开源、本地运行的 A 股量化研究与回测平台</strong>
 </p>

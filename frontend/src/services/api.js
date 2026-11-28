@@ -477,6 +477,7 @@ export const systemApi = {
         body: JSON.stringify(data),
     }),
     getStatus: () => request('/system/status'),
+    getDataSource: () => request('/system/data_source'),
     testLlm: () => request('/system/test-llm', { method: 'POST' }),
 };
 

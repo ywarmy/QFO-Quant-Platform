@@ -4,6 +4,36 @@
 
 ---
 
+## [fork-1.0.6+mytdx] - 2026-11-28
+
+本 fork 把**取数层**替换为「本地前复权日线 CSV + mytdx（TDX 协议直连）」，上游功能与 UI 语义保持不变，
+Tushare 链路完整保留，可用 `QFO_DATA_SOURCE=tushare` 一键切回。详见 `docs/local-data-source.md`。
+
+### 新增
+
+- **数据源分派**：`settings.resolve_data_source()` + `DataSyncService` 三处入口（`full_sync` / `sync_bars_and_factors` / `sync_stock_basic`）按 `QFO_DATA_SOURCE` 分派；本地链路走独立的 `_local_full_sync` 步骤表（列表→行情→因子→财报→基准ETF→信号→清理）。
+- **`data_sources/mytdx_source.py`**：TDX 直连源。主站按延迟排名文件容错切换、每线程一条会话；K 线走 `get_klines_adjusted(adjust=1)` 取服务端前复权。
+- **`data_sources/local_kline_source.py`**：只读本地 `adj_*.csv` / `delisted.csv` / `stock_list.csv`，自动识别无表头列序。
+- **`jobs/sync_local.py`**：本地全量导入（780 万行 / 22 秒）+ mytdx 增量补齐 + **除权检测自愈**（重叠日 close 偏差 >0.5% 整段重写）+ 每日因子（换手率/量比/市值，股本取 0x0203 快照）+ 基准 ETF（510300 等 5 只）。
+- **`jobs/sync_financial_local.py`**：gpcw 财报 → `stock_financials`（ROE/ROA/毛利率/净利率/营收与净利同比/EPS/负债率），5224 只 / 1.3 秒。
+- **`GET /api/system/data_source`**：生效数据源、数仓覆盖（行数/只数/区间）、本地 CSV 最新日、mytdx 主站（`probe=1` 时实时探活）。
+- **前端设置 → 数据源**：三档选择（mytdx+本地K线 / 仅本地K线 / Tushare）+ 生效状态 + 本地目录输入。
+- **交易日历**：本地链路改用 mytdx `WorkdayService`（基准指数 K 线），不再请求 Tushare `trade_cal`。
+- **单端口部署**：后端检测到 `frontend/dist/` 时直接托管前端（含 SPA 回退），无需另起 Vite。
+
+### 修复
+
+- 选股器对 `stock_financials` 由 INNER JOIN 改为 LEFT JOIN：无财报数据时「涨跌幅/换手率/量比/市值」类筛选仍可用，只有勾选财务条件才返回空集。
+- 移动端（≤640px）响应式：数据中台标题不再逐字竖排、统计卡 2×2 自适应、导航改 4 列两行、`管理` 按钮与日期输入不再挤压/截断。
+
+### 已知边界
+
+- PE/PB/PS/股息率、经营现金流、资金流向、两融、龙虎榜、股东户数、可转债**不填充**（数据源无对应历史接口）。
+- 宽基指数池（hs300/zz500/zz1000）本地无 `index_weight` 时降级为全市场并告警。
+- 库内价格为**前复权序列**：回测/因子口径正确，界面历史绝对价与当日真实成交价不同。
+
+---
+
 ## [v1.0.6] - 2026-11-27
 
 2026-11-27。本版基于 v1.0.5，已包含 v1.0.3、v1.0.4 和 v1.0.5 的更新。已使用 v1.0.5 的用户可直接查看“本次新增”。

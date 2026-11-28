@@ -413,28 +413,28 @@ const QuantPlatform = () => {
     ];
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 p-4">
+        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 p-3 sm:p-4">
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
-                <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-xl p-6 mb-6 shadow-2xl">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-3xl font-bold text-white mb-2">
+                <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-xl p-4 sm:p-6 mb-6 shadow-2xl">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2">
                                 QFO量化回测平台
                                 <span className="text-base font-normal text-purple-200 ml-2">v1.0.6</span>
                             </h1>
                             <p className="text-purple-100">多数据源集成 | 因子模块 | 策略回测 | 组合优化</p>
                         </div>
-                        <div className="flex items-center gap-4">
-                            <div className="text-right">
+                        <div className="flex items-center justify-between gap-4 sm:justify-end">
+                            <div className="text-left sm:text-right">
                                 <div className="text-purple-100 text-sm mb-1">数据中台</div>
                                 <div className="flex items-center gap-2">
                                     <div className="w-3 h-3 rounded-full bg-green-400 animate-pulse" />
-                                    <a href="https://tushare.pro" target="_blank" rel="noreferrer" className="text-white font-bold hover:text-purple-200 transition-colors">Tushare Pro</a>
+                                    <a href="https://tushare.pro" target="_blank" rel="noreferrer" className="text-white font-bold whitespace-nowrap hover:text-purple-200 transition-colors">Tushare Pro</a>
                                 </div>
                             </div>
                             <button onClick={() => setShowSettings(true)}
-                                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/90 hover:bg-white text-slate-800 transition-all shadow-sm"
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/90 hover:bg-white text-slate-800 whitespace-nowrap shrink-0 transition-all shadow-sm"
                                 title="系统设置">
                                 <Settings className="w-5 h-5" />
                                 <span className="text-sm font-medium">管理</span>
@@ -460,21 +460,21 @@ const QuantPlatform = () => {
                 )}
 
                 {/* Navigation */}
-                <div className="grid grid-cols-8 gap-2 mb-6">
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 mb-6">
                     {tabs.map(tab => (
                         <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                            className={`py-3 px-3 rounded-lg font-medium transition-all flex flex-col items-center gap-1 ${activeTab === tab.id
+                            className={`py-3 px-1 sm:px-3 rounded-lg font-medium transition-all flex flex-col items-center gap-1 ${activeTab === tab.id
                                 ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg scale-105'
                                 : 'bg-slate-800/50 text-purple-200 hover:bg-slate-700/50'
                                 }`}>
                             <tab.icon className="w-5 h-5" />
-                            <span className="text-xs">{tab.label}</span>
+                            <span className="text-[11px] sm:text-xs whitespace-nowrap">{tab.label}</span>
                         </button>
                     ))}
                 </div>
 
                 {/* Main Content */}
-                <div className="bg-slate-800/50 rounded-xl p-6 shadow-2xl border border-slate-700/50">
+                <div className="bg-slate-800/50 rounded-xl p-4 sm:p-6 shadow-2xl border border-slate-700/50">
 
                     <div style={{ display: activeTab === 'data' ? 'block' : 'none' }}>
                         <ErrorBoundary name="数据中台">

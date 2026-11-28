@@ -90,10 +90,13 @@ def screen_stocks(db: Session, *, pe_max=None, pb_max=None, roe_min=None,
             StockBasicInfo.code == StockDailyFactor.code,
             StockDailyFactor.trade_date == latest_factor_date
         )
-    ).join(
+    ).outerjoin(
+        # 财报为可选数据源（mytdx 链路不填充 stock_financials）：
+        # 用 outerjoin 让「价格/换手/量比」类筛选在无财报时仍可用，
+        # 只有勾选 ROE/营收增速等财务条件时结果集才为空。
         latest_report_sub,
         StockBasicInfo.code == latest_report_sub.c.code
-    ).join(
+    ).outerjoin(
         StockFinancial,
         and_(
             StockBasicInfo.code == StockFinancial.code,

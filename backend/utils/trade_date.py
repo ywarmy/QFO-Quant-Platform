@@ -96,6 +96,24 @@ def _load_trade_dates() -> set:
     if _trade_dates_cache is not None:
         return _trade_dates_cache
 
+    # ── 本地链路（mytdx）：交易日历取 TDX 基准指数 K 线，无需 Tushare ──
+    try:
+        from settings import is_local_source
+        if is_local_source():
+            from data_sources.mytdx_source import shared_source
+            import mytdx.workday as _wd
+
+            svc = _wd.WorkdayService(client=shared_source()._pool.get())
+            days = svc.range("2020-01-01", date.today().isoformat())
+            if days:
+                _trade_dates_cache = {d.isoformat() for d in days}
+                _cache_source = "mytdx"
+                log.info("trade_cal_mytdx_loaded", days=len(_trade_dates_cache),
+                         first=min(_trade_dates_cache), last=max(_trade_dates_cache))
+                return _trade_dates_cache
+    except Exception as e:  # noqa: BLE001
+        log.debug("mytdx_trade_cal_unavailable", error=str(e)[:80])
+
     try:
         from data_sources.tushare_source import TushareSource
         ts = TushareSource()
@@ -130,7 +148,7 @@ def is_non_trade_date(date_str: str) -> bool:
     """
     from datetime import datetime
     trade_dates = _load_trade_dates()
-    if _cache_source == 'tushare' and trade_dates:
+    if _cache_source in ("tushare", "mytdx") and trade_dates:
         return date_str[:10] not in trade_dates
     # 降级
     try:

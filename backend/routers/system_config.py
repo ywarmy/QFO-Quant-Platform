@@ -22,7 +22,8 @@ _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 
 # .env 中需要管理的 key（顺序即前端展示顺序，按分组排列）
 _ENV_KEYS = [
-    # 数据源
+    # 数据源（qfo-fork：mytdx/本地 K 线为默认链路）
+    "QFO_DATA_SOURCE", "QFO_KLINE_DIR", "MYTDX_HOSTS",
     "TUSHARE_TOKEN", "TUSHARE_POINTS", "TAVILY_API_KEY",
     # AI 模型（多渠道）
     "LLM_CHANNELS", "ERNIE_BATCH_SIZE", "LLM_MONTHLY_BUDGET",
@@ -66,6 +67,9 @@ def _is_masked(value: str) -> bool:
 
 # env key → settings.py 默认值映射（单一真相来源）
 _ENV_DEFAULTS = {
+    "QFO_DATA_SOURCE": _settings.DATA_SOURCE_MODE,
+    "QFO_KLINE_DIR": _settings.KLINE_DIR,
+    "MYTDX_HOSTS": _settings.MYTDX_HOSTS,
     "TUSHARE_POINTS": str(_settings.TUSHARE_POINTS),
     "TUSHARE_FETCH_SLEEP": str(_settings.TUSHARE_FETCH_SLEEP),
     "BOND_FETCH_SLEEP": str(_settings.BOND_FETCH_SLEEP),
@@ -281,6 +285,67 @@ async def update_config(request: Request):
         _save_notify(current)
 
     return {"ok": True}
+
+
+@router.get("/data_source")
+def get_data_source_status(probe: int = 0):
+    """数据源状态（只读）：生效源 / 本地 K 线覆盖 / mytdx 连通性。
+
+    参数 ``probe=1`` 时额外做一次 mytdx 实时探活（默认关闭，避免频繁联网）。
+    """
+    from settings import resolve_data_source, KLINE_DIR
+    from sqlalchemy import text as _text
+
+    effective = resolve_data_source()
+    out = {
+        "mode": _settings.DATA_SOURCE_MODE,
+        "effective": effective,
+        "kline_dir": KLINE_DIR,
+        "mytdx_hosts": [h for h in (_settings.MYTDX_HOSTS or "").split(",") if h],
+    }
+
+    # 数仓覆盖
+    try:
+        from core.database import db_session
+        with db_session() as db:
+            row = db.execute(_text(
+                "SELECT COUNT(*), COUNT(DISTINCT code), MIN(trade_date), MAX(trade_date) "
+                "FROM stock_daily_bars"
+            )).fetchone()
+        out["bars"] = {
+            "rows": int(row[0] or 0), "codes": int(row[1] or 0),
+            "first": str(row[2]) if row[2] else None,
+            "last": str(row[3]) if row[3] else None,
+        }
+    except Exception as exc:  # noqa: BLE001
+        out["bars"] = {"error": str(exc)[:120]}
+
+    # 本地 K 线文件
+    try:
+        from data_sources.local_kline_source import LocalKlineSource
+        lk = LocalKlineSource()
+        latest = lk.latest_date()
+        out["local_csv"] = {
+            "available": lk.test_connection(),
+            "latest": str(latest) if latest else None,
+            "codes": len(lk.codes()),
+        }
+    except Exception as exc:  # noqa: BLE001
+        out["local_csv"] = {"available": False, "error": str(exc)[:120]}
+
+    # mytdx 链路状态
+    if effective in ("mytdx", "local"):
+        try:
+            from data_sources.mytdx_source import shared_source
+            src = shared_source()
+            item = {"hosts": src.hosts[:3]}
+            if probe:
+                item["ok"] = src.test_connection()
+            out["mytdx"] = item
+        except Exception as exc:  # noqa: BLE001
+            out["mytdx"] = {"ok": False, "error": str(exc)[:120]}
+
+    return out
 
 
 @router.get("/status")

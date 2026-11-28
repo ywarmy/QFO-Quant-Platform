@@ -136,20 +136,20 @@ const DataCenterPanel = ({ startDate, endDate, setStartDate, setEndDate, syncing
         <div className="bg-slate-800/80 backdrop-blur-md rounded-2xl border border-indigo-500/30 overflow-hidden shadow-2xl relative">
             <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500"></div>
 
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
                 {/* Header */}
-                <div className="flex items-center justify-between mb-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
                     <div className="flex items-center gap-3">
-                        <div className="p-3 bg-indigo-500/20 rounded-xl border border-indigo-500/30">
+                        <div className="p-3 bg-indigo-500/20 rounded-xl border border-indigo-500/30 shrink-0">
                             <Database className="w-7 h-7 text-indigo-400" />
                         </div>
-                        <div>
-                            <h2 className="text-2xl font-bold text-white tracking-wide">本地量化数据中台</h2>
+                        <div className="min-w-0">
+                            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-wide">本地量化数据中台</h2>
                             <p className="text-sm text-indigo-300">本地化数据仓库加速回测，告别请求超时</p>
                         </div>
                     </div>
-                    <div className="flex gap-3">
-                        <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center min-w-[130px]">
+                    <div className="flex flex-wrap gap-2 sm:gap-3">
+                        <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center flex-1 min-w-[110px] sm:flex-none sm:min-w-[130px]">
                             <span className="text-xs text-slate-400 mb-1 flex items-center gap-1"><Clock className="w-3 h-3" /> 行情更新至</span>
                             <span className={`text-lg font-bold ${lastUpdateDate.includes('202') ? 'text-emerald-400' : 'text-amber-400'}`}>
                                 {lastUpdateDate}
@@ -157,15 +157,15 @@ const DataCenterPanel = ({ startDate, endDate, setStartDate, setEndDate, syncing
                         </div>
                         {dbStats && (
                             <>
-                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center min-w-[90px]">
+                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center flex-1 min-w-[90px] sm:flex-none">
                                     <span className="text-xs text-slate-400 mb-1 flex items-center gap-1">📈 股票数</span>
                                     <span className="text-lg font-bold text-blue-400">{dbStats.stock_basic?.total_stocks || 0}</span>
                                 </div>
-                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center min-w-[90px]">
+                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center flex-1 min-w-[90px] sm:flex-none">
                                     <span className="text-xs text-slate-400 mb-1 flex items-center gap-1">🏛 ETF数</span>
                                     <span className="text-lg font-bold text-teal-400">{dbStats.etf?.basic_count || 0}</span>
                                 </div>
-                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center min-w-[90px]">
+                                <div className="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3 flex flex-col items-center flex-1 min-w-[90px] sm:flex-none">
                                     <span className="text-xs text-slate-400 mb-1 flex items-center gap-1">🪙 可转债</span>
                                     <span className="text-lg font-bold text-orange-400">{(dbStats.bond?.stock_count || 0).toLocaleString()}</span>
                                 </div>
@@ -179,8 +179,8 @@ const DataCenterPanel = ({ startDate, endDate, setStartDate, setEndDate, syncing
                 {/* Controls */}
                 <div className="space-y-4">
                     {/* 第1行：日期 + 同步目标 */}
-                    <div className="flex gap-4 items-stretch">
-                        <div className="flex-1 grid grid-cols-2 gap-4">
+                    <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch">
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                             <div className="bg-slate-900/40 rounded-xl p-4 border border-slate-700/50">
                                 <label className="block text-xs text-slate-400 mb-2">拉取范围 (开始)</label>
                                 <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)}
@@ -196,7 +196,7 @@ const DataCenterPanel = ({ startDate, endDate, setStartDate, setEndDate, syncing
                                     disabled={syncing} />
                             </div>
                         </div>
-                        <div className="min-w-[260px] bg-slate-900/40 rounded-xl p-4 border border-slate-700/50">
+                        <div className="sm:min-w-[260px] bg-slate-900/40 rounded-xl p-4 border border-slate-700/50">
                             <label className="block text-xs text-slate-400 mb-2">同步目标</label>
                             <select value={targetMode} onChange={(e) => handleModeChange(e.target.value)}
                                 className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500"
@@ -208,7 +208,7 @@ const DataCenterPanel = ({ startDate, endDate, setStartDate, setEndDate, syncing
                     </div>
 
                     {/* 第2行：同步范围 + 操作按钮 */}
-                    <div className="flex gap-4 items-stretch">
+                    <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch">
                         {/* 同步范围勾选 */}
                         <div className="flex-1 bg-slate-900/40 rounded-xl p-4 border border-slate-700/50">
                             <div className="flex items-center justify-between mb-3">

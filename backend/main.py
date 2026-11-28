@@ -323,6 +323,26 @@ app.include_router(research_router, prefix="/api")
 app.include_router(system_config_router)
 
 
+# ── 前端静态资源（frontend/dist 存在时由后端直接托管，单端口部署）──
+
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+_DIST_DIR = os.path.join(parent_dir, "frontend", "dist")
+if os.path.isdir(_DIST_DIR):
+    if os.path.isdir(os.path.join(_DIST_DIR, "assets")):
+        app.mount("/assets", StaticFiles(directory=os.path.join(_DIST_DIR, "assets")), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def _spa_fallback(full_path: str):
+        """SPA 路由回退：静态文件优先，其余交给 index.html。"""
+        if full_path:
+            candidate = os.path.join(_DIST_DIR, full_path)
+            if os.path.isfile(candidate):
+                return FileResponse(candidate)
+        return FileResponse(os.path.join(_DIST_DIR, "index.html"))
+
+
 # ── 策略管理 CRUD（轻量，留在 main 中）──
 
 from fastapi import Depends

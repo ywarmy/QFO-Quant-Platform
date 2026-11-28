@@ -64,12 +64,16 @@ export default function SettingsModal({ onClose }) {
     const [showAdvanced, setShowAdvanced] = useState(false);
     const [activeNav, setActiveNav] = useState('general');
     const [testingChannel, setTestingChannel] = useState('');
+    const [dataSource, setDataSource] = useState(null);
 
     const loadConfig = useCallback(async () => {
         try {
             const [cfg, st] = await Promise.all([systemApi.getConfig(), systemApi.getStatus()]);
             setConfig(cfg); setStatus(st);
         } catch (e) { setMsg('❌ 加载配置失败: ' + e.message); }
+        try {
+            setDataSource(await systemApi.getDataSource());
+        } catch (e) { /* 数据源状态为可选信息，失败不阻塞设置面板 */ }
     }, []);
 
     useEffect(() => { loadConfig(); }, [loadConfig]);
@@ -188,7 +192,46 @@ export default function SettingsModal({ onClose }) {
                 <div className="space-y-3">
                     <div>
                         <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
-                            Tushare Token
+                            行情数据源 <span className="text-gray-400">（保存后需重启后端）</span>
+                        </label>
+                        <div className="flex gap-2 mt-1">
+                            {[
+                                { key: 'mytdx', label: 'mytdx + 本地K线', desc: 'TDX 直连，无需 Token' },
+                                { key: 'local', label: '仅本地K线', desc: '离线，不联网' },
+                                { key: 'tushare', label: 'Tushare', desc: '需 Token/积分' },
+                            ].map(({ key, label, desc }) => {
+                                const active = String(env.QFO_DATA_SOURCE || 'mytdx').toLowerCase() === key;
+                                return (
+                                    <button key={key} type="button"
+                                        onClick={() => updateEnv('QFO_DATA_SOURCE', key)}
+                                        className={`flex-1 px-3 py-2.5 rounded-lg border text-sm font-medium transition-all flex flex-col items-center gap-0.5 ${
+                                            active
+                                                ? 'bg-indigo-100 border-indigo-400 text-indigo-700 ring-1 ring-indigo-300'
+                                                : 'bg-gray-50 border-gray-200 text-gray-500 hover:border-gray-400'
+                                        }`}>
+                                        <span>{label}</span>
+                                        <span className={`text-xs font-normal ${active ? 'text-indigo-500' : 'text-gray-400'}`}>{desc}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-1">
+                            生效：<span className="text-gray-600 font-medium">{dataSource?.effective || env.QFO_DATA_SOURCE || 'mytdx'}</span>
+                            {dataSource?.bars ? ` · 数仓 ${dataSource.bars.rows?.toLocaleString?.() ?? dataSource.bars.rows} 行 / ${dataSource.bars.codes} 只 / ${dataSource.bars.first}~${dataSource.bars.last}` : ''}
+                            {dataSource?.local_csv ? ` · 本地K线至 ${dataSource.local_csv.latest}` : ''}
+                        </p>
+                    </div>
+                    <div>
+                        <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+                            本地 K 线目录 <span className="text-gray-400">（adj_*.csv / stock_list.csv）</span>
+                        </label>
+                        <input type="text" value={env.QFO_KLINE_DIR || ''} onChange={e => updateEnv('QFO_KLINE_DIR', e.target.value)}
+                            placeholder="~/.hermes/data/kline"
+                            className="w-full px-3 py-2 text-sm bg-gray-50 text-gray-800 rounded-lg border border-gray-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" />
+                    </div>
+                    <div>
+                        <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+                            Tushare Token <span className="text-gray-400">（仅 Tushare 模式需要）</span>
                             <a href="https://tushare.pro/weborder/#/login?reg=624267" target="_blank" rel="noreferrer" className="text-indigo-500 hover:text-indigo-600 inline-flex items-center gap-0.5">
                                 tushare.pro/weborder/#/login?reg=624267 <ExternalLink className="w-3 h-3" />
                             </a>
