@@ -143,3 +143,44 @@ sed -i '' 's/^QFO_DATA_SOURCE=.*/QFO_DATA_SOURCE=tushare/' backend/.env
 
 Tushare 的完整链路（积分门槛、熔断、逐日批量、转债/资金流/两融）代码**一行未删**，
 `DataSyncService` 按数据源分派，互不影响。
+
+---
+
+## 9. 局域网 / 其他机器访问（macOS 必读）
+
+### 启动方式
+
+```bash
+cd backend && ./run_server.sh          # 默认 0.0.0.0:18002
+```
+
+其他机器访问 `http://<本机局域网IP>:18002`（如 `http://192.168.50.8:18002`）。
+**不要用 localhost**——那是对方机器自己。
+
+### 两个必踩的 macOS 拦截点
+
+| 拦截点 | 症状 | 处理 |
+|---|---|---|
+| **应用防火墙**（系统设置 → 网络 → 防火墙） | 连接被直接 drop，握手都不成 | 放行运行后端的 python 二进制：`sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add <python 绝对路径> && sudo ... --unblockapp <同上>` |
+| **本地网络隐私权限（TCC）** | **TCP 能握手、请求发出去但无响应**（curl 表现为 `000` / 超时，但 `nc -vz` 成功） | 换用已获授权的运行时，或到「系统设置 → 隐私与安全性 → 本地网络」把对应 python / 终端打开 |
+
+实测对照（同一台机、同一端口方式、同为 `python -m http.server`）：
+
+| 运行时 | 局域网访问 |
+|---|---|
+| `/usr/bin/python3`（系统 3.9） | ✅ 200 |
+| uv 托管 cpython-3.11（venv311 基座，Hermes venv 同源） | ✅ 200 |
+| `/opt/homebrew/bin/python3.11`（Homebrew） | ❌ 超时 |
+| Homebrew python3.14（`.venv` 基座） | ❌ 超时（即使已在防火墙放行） |
+
+⇒ **本仓库推荐用 `backend/.venv311`**（见 `run_server.sh`），它基于 uv 托管的 cpython-3.11，
+局域网访问开箱可用，无需点系统设置。Homebrew python 的 `.venv` 仅适合本机 `localhost` 使用。
+
+### 快速自检（在**另一台**机器上）
+
+```bash
+curl -m 5 -I http://192.168.50.8:18002/        # 期望 HTTP/1.1 200
+nc  -vz -G 3 192.168.50.8 18002                # 期望 succeeded
+```
+
+若 `nc` 成功但 `curl` 超时 = 命中「本地网络隐私」，换 venv311；若 `nc` 也失败 = 防火墙 / 路由器 AP 隔离 / 不同网段。

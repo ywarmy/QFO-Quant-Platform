@@ -6,6 +6,10 @@
 > 无需 Tushare Token 即可完成数据同步、选股、回测全流程；Tushare 链路完整保留，可一键切回。
 > 配置 `QFO_DATA_SOURCE=mytdx`，详见 **[docs/local-data-source.md](docs/local-data-source.md)**。
 
+> **🖥 局域网访问**：用 `cd backend && ./run_server.sh` 启动（0.0.0.0:18002），其他机器访问 `http://<本机IP>:18002`。
+> macOS 上 Homebrew 构建的 python 会被「本地网络隐私」静默拦截（表现为能握手但无响应），
+> 所以本仓库用 `backend/.venv311`（uv 托管 cpython-3.11）作为默认运行时，详见文档第 9 节。
+
 <p align="center">
   <strong>免费开源、本地运行的 A 股量化研究与回测平台</strong>
 </p>

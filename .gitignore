@@ -11,6 +11,7 @@ __pycache__/
 *.py[cod]
 *.pyo
 backend/.venv/
+backend/.venv*/
 *.egg-info/
 
 # ── Node.js ──
